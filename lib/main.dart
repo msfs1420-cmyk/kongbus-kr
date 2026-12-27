@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'models/bus_models.dart';
 import 'services/bus_api_service.dart';
 import 'services/bus_live_tracking_service.dart';
+import 'models/gov_alert_models.dart';
+import 'services/gov_alert_service.dart';
 import 'widgets/bus_route_diagram.dart';
 import 'widgets/korea_bus_map.dart';
 
@@ -38,6 +40,9 @@ class KongBusHomePage extends StatefulWidget {
 class _KongBusHomePageState extends State<KongBusHomePage> {
   final BusApiService _api = BusApiService();
   final BusLiveTrackingService _tracker = BusLiveTrackingService();
+  final GovAlertService _govAlerts = GovAlertService();
+  List<GovAlertItem> _govItems = [];
+  String _govRegion = '은평';
   final TextEditingController _searchCtrl = TextEditingController();
 
   int _tabIndex = 0;
@@ -59,6 +64,8 @@ class _KongBusHomePageState extends State<KongBusHomePage> {
   void initState() {
     super.initState();
     _loadAlerts();
+    _govAlerts.initNotifications();
+    _refreshGovAlerts();
     _scanNearby();
     _secondTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -70,6 +77,7 @@ class _KongBusHomePageState extends State<KongBusHomePage> {
           _syncMapAndTracking();
         }
       });
+      if (_liveTick % 60 == 0) _refreshGovAlerts();
       if (_liveTick % 30 == 0 && _tabIndex == 0) {
         _loadArrivals(_selectedStop, force: true);
       }
@@ -161,6 +169,13 @@ class _KongBusHomePageState extends State<KongBusHomePage> {
       _vehicles = vehicles;
       _lastMapSync = DateTime.now();
     });
+  }
+
+
+  Future<void> _refreshGovAlerts() async {
+    final list = await _govAlerts.fetchLatestAlerts(regionFilter: _govRegion, notifyNew: true);
+    if (!mounted) return;
+    setState(() => _govItems = list);
   }
 
   String _formatLiveEta(int baseSeconds) {
