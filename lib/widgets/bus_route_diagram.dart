@@ -4,11 +4,15 @@ import '../models/bus_models.dart';
 class BusRouteDiagram extends StatefulWidget {
   final String initialRouteNo;
   final String currentStopName;
+  final List<BusArrival> arrivals;
+  final int liveTick;
 
   const BusRouteDiagram({
     super.key,
     required this.initialRouteNo,
     required this.currentStopName,
+    required this.arrivals,
+    required this.liveTick,
   });
 
   @override
@@ -41,6 +45,18 @@ class _BusRouteDiagramState extends State<BusRouteDiagram> {
     final stops = _reversed ? baseStops.reversed.toList() : baseStops;
     final color = BusApiTypeHelper.colorForRoute(_selectedRoute);
 
+    final matched = widget.arrivals.where((a) => a.routeNo == _selectedRoute).toList();
+    final activeArrival = matched.isNotEmpty ? matched.first : null;
+    final currentIdx = stops.indexWhere(
+      (s) => s.contains(widget.currentStopName) || widget.currentStopName.contains(s),
+    );
+    final anchorIdx = currentIdx >= 0 ? currentIdx : stops.length - 1;
+    final remSec = activeArrival == null
+        ? 0
+        : (activeArrival.secondsRemaining - widget.liveTick).clamp(0, 9999);
+    final stopsBefore = activeArrival == null ? 1 : activeArrival.stopsRemaining.clamp(0, stops.length - 1);
+    final busIdx = (anchorIdx - stopsBefore).clamp(0, stops.length - 1);
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -70,82 +86,77 @@ class _BusRouteDiagramState extends State<BusRouteDiagram> {
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _selectedRoute,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                      ),
+                      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+                      child: Text(_selectedRoute, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                     ),
                     const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${stops.first} → ${stops.last}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
+                    Expanded(child: Text('${stops.first} → ${stops.last}', style: const TextStyle(fontWeight: FontWeight.w600))),
                     IconButton.filledTonal(
-                      tooltip: '기점/종점 방향 전환',
                       onPressed: () => setState(() => _reversed = !_reversed),
                       icon: const Icon(Icons.swap_vert),
                     ),
                   ],
                 ),
+                if (activeArrival != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '실시간 추적 · ${remSec ~/ 60}분 ${remSec % 60}초 남음 · 다음 정류장 ${stops[anchorIdx]}',
+                    style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w700),
+                  ),
+                ],
                 const Divider(height: 24),
                 ...List.generate(stops.length, (i) {
                   final s = stops[i];
-                  final isCurrent = s.contains(widget.currentStopName) ||
-                      widget.currentStopName.contains(s);
-                  final isEnd = i == 0 || i == stops.length - 1;
+                  final isCurrent = i == anchorIdx;
+                  final hasBus = i == busIdx;
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SizedBox(
-                        width: 28,
+                        width: 44,
                         child: Column(
                           children: [
-                            Container(
-                              width: isCurrent ? 16 : 12,
-                              height: isCurrent ? 16 : 12,
-                              decoration: BoxDecoration(
-                                color: isCurrent ? color : Colors.white,
-                                border: Border.all(color: color, width: 3),
-                                shape: BoxShape.circle,
-                              ),
+                            Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                Container(
+                                  width: isCurrent ? 16 : 12,
+                                  height: isCurrent ? 16 : 12,
+                                  decoration: BoxDecoration(
+                                    color: isCurrent ? color : Colors.white,
+                                    border: Border.all(color: color, width: 3),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                if (hasBus)
+                                  Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+                                    child: const Icon(Icons.directions_bus, size: 14, color: Colors.white),
+                                  ),
+                              ],
                             ),
                             if (i < stops.length - 1)
-                              Container(width: 3, height: 34, color: color.withValues(alpha: 0.45)),
+                              Container(width: 3, height: 38, color: color.withValues(alpha: 0.45)),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.only(bottom: 18),
                           child: Row(
                             children: [
-                              Text(
-                                s,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: isCurrent || isEnd ? FontWeight.bold : FontWeight.normal,
-                                ),
-                              ),
-                              if (isCurrent) ...[
+                              Text(s, style: TextStyle(fontSize: 15, fontWeight: isCurrent || hasBus ? FontWeight.bold : FontWeight.normal)),
+                              if (hasBus) ...[
                                 const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: color.withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    '현재 선택 정류장',
-                                    style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold),
-                                  ),
+                                Chip(
+                                  visualDensity: VisualDensity.compact,
+                                  label: Text('$_selectedRoute 버스 위치', style: const TextStyle(fontSize: 11)),
                                 ),
+                              ] else if (isCurrent) ...[
+                                const SizedBox(width: 8),
+                                const Text('현재 선택 정류장', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                               ],
                             ],
                           ),
