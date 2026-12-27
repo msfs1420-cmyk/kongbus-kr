@@ -93,3 +93,21 @@ class BusAlertRule {
         enabled: (m['enabled'] as bool?) ?? true,
       );
 }
+
+class BusVehicle {
+  final String vehicleNo;
+  final String nodeId;
+  final String nodeName;
+  final int nodeOrder;
+  final double lat;
+  final double lng;
+
+  const BusVehicle({
+    required this.vehicleNo,
+    required this.nodeId,
+    required this.nodeName,
+    required this.nodeOrder,
+    required this.lat,
+    required this.lng,
+  });
+}
